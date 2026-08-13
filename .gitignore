@@ -1,0 +1,27 @@
+# Keil MDK 编译产物
+*.o
+*.d
+*.crf
+*.htm
+*.map
+*.lst
+*.dep
+*.axf
+*.build_log.htm
+*.log
+*.merge
+*.dbgconf
+*.bak
+MDK-ARM/Listings/
+MDK-ARM/Objects/
+
+# IDE 用户界面配置（本机相关，不入库）
+*.uvguix.*
+*.uvoptx
+
+# 编辑器
+.vscode/
+.idea/
+
+# 工作区元数据
+.workbuddy/
