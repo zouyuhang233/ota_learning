@@ -1,60 +1,74 @@
 #include "Int_bootloader.h"
 
 /**
- * @brief
- * (1) ½â¾öĞÔÄÜÎÊÌâ×î¼òµ¥Ö±°×µÄ·½·¨: ¼ÓÇ®  ¼ÓÄÚ´æ
- * (2) »»Ò»¸ö¸ßËÙÎÈ¶¨µÄĞ­Òé  USARTĞ­Òé¸ßËÙ²»ÎÈ¶¨
- * (3) usart ½µµÍ²¨ÌØÂÊ
+ * @note   è®¾è®¡å–èˆï¼šä¸²å£åè®®ç¨³å®šæ€§å·®ï¼ˆé•¿æ–‡ä»¶å®¹æ˜“ä¸¢å­—èŠ‚ï¼‰ï¼Œå¯é€‰ä¼˜åŒ–æ–¹å‘ï¼š
+ *         (1) åŠ é’±åŠ å†…å­˜
+ *         (2) æ¢é«˜é€Ÿç¨³å®šåè®®ï¼ˆå¦‚ CANï¼‰
+ *         (3) é™ä½æ³¢ç‰¹ç‡ï¼ˆå½“å‰ 115200ï¼‰
+ *         å½“å‰é€‰æ‹©ï¼šå…ˆç”¨ 115200 è·‘é€šæµç¨‹ï¼Œå†è¿­ä»£ç¨³å®šæ€§ã€‚
  */
 
-// ½ÓÊÕ³ÌĞòµÄ»º³åÇø
-uint8_t uart_rec_buff[BOOTLOADER_UART_REC_BUFF_LEN] = {0};
+/* ============================== å…¨å±€å˜é‡ ============================== */
+
+/** å•å¸§æ¥æ”¶ç¼“å†²åŒºï¼ˆç”± HAL UART DMA å†™å…¥ï¼‰ */
+uint8_t  uart_rec_buff[BOOTLOADER_UART_REC_BUFF_LEN] = {0};
+/** å½“å‰å•å¸§æ¥æ”¶é•¿åº¦ï¼ˆæ¯æ¬¡ IDLE ä¸­æ–­å›è°ƒæ›´æ–°ï¼‰ */
 uint16_t uart_rec_len = 0;
+/** ç´¯è®¡å·²æ¥æ”¶å­—èŠ‚æ€»æ•°ï¼ˆç”¨äºæœ€ç»ˆä¸ app_rec_total_len æ¯”å¯¹ï¼‰ */
 uint16_t uart_rec_full_len = 0;
 
-// ¼ÇÂ¼µ±Ç°Ğ´Èë³ÌĞòµÄÆ«ÒÆÁ¿
+/** å·²å†™å…¥ FLASH çš„ç´¯è®¡åç§»é‡ï¼ˆç›¸å¯¹ APP_START_ADDRï¼‰ */
 uint32_t flash_write_offset = 0;
-// ¼ÇÂ¼µ±Ç°Ò»´Î½ÓÊÕÊı¾İµÄÊ±¼ä
+/** æœ€è¿‘ä¸€æ¬¡æ¥æ”¶åˆ°æ•°æ®çš„æ—¶é—´æˆ³ï¼ˆmsï¼‰ï¼Œç”¨äºæ£€æµ‹ç©ºé—²åˆ¤å®šæ¥æ”¶å®Œæˆ */
 uint32_t last_rec_time = 0;
-// Ä©Î²¿ÉÄÜ³öÏÖµÄµ¥¶À×Ö½Ú
-uint8_t last_byte_flag = 0;
-uint8_t last_byte = 0;
+/** ä¸Šä¸€å¸§å†™å…¥åæ˜¯å¦é—ç•™ 1 å­—èŠ‚æœªé…å¯¹ï¼ˆåŠå­—å†™å…¥ç”¨ï¼‰ */
+uint8_t  last_byte_flag = 0;
+/** ä¸Šä¸€å¸§é—ç•™çš„ 1 å­—èŠ‚ï¼ˆä¸ä¸‹ä¸€å¸§é¦–å­—èŠ‚é…å¯¹ç»„æˆ 16bit åŠå­—ï¼‰ */
+uint8_t  last_byte = 0;
 
+/* ========================== å†…éƒ¨ï¼šFLASH é¡µæ“¦é™¤ ========================== */
+
+/**
+ * @brief  æŒ‰éœ€æ“¦é™¤å½“å‰å†™å…¥ä½ç½®æ‰€åœ¨çš„é¡µ
+ * @note   å†™å…¥åŒºåŸŸå…¨ä¸º 0xFF æ—¶è·³è¿‡æ“¦é™¤ï¼ˆå·²æ“¦è¿‡ï¼‰ï¼Œå¦åˆ™æ“¦ 1 é¡µï¼ˆF103 é¡µå¤§å° 1KBï¼‰
+ */
 static void Int_flash_erase(void)
 {
-    uint8_t is_erase = 0;
+    uint8_t  is_erase  = 0;
     uint32_t page_addr = 0;
+
+    /* éå†å½“å‰å¸§è¦å†™å…¥çš„åŒºåŸŸï¼šå‘ç°ä»»ä¸€å­—èŠ‚ != 0xFF å³è§¦å‘æ“¦é™¤ */
     for (uint16_t i = 0; i < uart_rec_len; i++)
     {
-        // ¶ÁÈ¡Ã¿Ò»¸öÎ»ÖÃµÄÖµ
         uint8_t data = *(volatile uint8_t *)(APP_START_ADDR + i + flash_write_offset);
-        if (data != 0xff)
+        if (data != 0xFF)
         {
-            // printf("erase:%d,%d,%c", i, flash_write_offset, data);
             is_erase = 1;
-            // ¼ÇÂ¼µ±Ç°Ò³µÄÆğÊ¼µØÖ·
-            page_addr = (APP_START_ADDR + i + flash_write_offset) - (APP_START_ADDR + i + flash_write_offset) % FLASH_PAGE_SIZE;
+            /* å¯¹é½åˆ°é¡µèµ·å§‹åœ°å€ï¼ˆFLASH_PAGE_SIZE = 1024ï¼‰ */
+            uint32_t addr = APP_START_ADDR + i + flash_write_offset;
+            page_addr = addr - (addr % FLASH_PAGE_SIZE);
             break;
         }
     }
-    // 2.2 Èç¹ûĞèÒª²Á³ı  Ôò²Á³ıµ±Ç°Ò³
-    if (is_erase)
-    {
-        FLASH_EraseInitTypeDef erase_init;
-        // ²Á³ıµ¥¶ÀÒ³
-        erase_init.TypeErase = FLASH_TYPEERASE_PAGES;
-        // ²Á³ıµÚ1¸öbankµÄÒ³
-        erase_init.Banks = FLASH_BANK_1;
-        // ²Á³ıÒ³µÄÆğÊ¼µØÖ·
-        erase_init.PageAddress = page_addr;
-        // ²Á³ı¼¸Ò³
-        erase_init.NbPages = 1;
-        uint32_t page_error = 0;
-        // flash²Á³ı±È½ÏºÄ·ÑĞÔÄÜ
-        HAL_FLASHEx_Erase(&erase_init, &page_error);
-    }
+
+    if (!is_erase) return;
+
+    FLASH_EraseInitTypeDef erase_init;
+    erase_init.TypeErase    = FLASH_TYPEERASE_PAGES;
+    erase_init.Banks        = FLASH_BANK_1;
+    erase_init.PageAddress  = page_addr;
+    erase_init.NbPages      = 1;
+    uint32_t page_error = 0;
+    /* ä¸€æ¬¡é¡µæ“¦é™¤çº¦ 20~30ms */
+    HAL_FLASHEx_Erase(&erase_init, &page_error);
 }
 
+/* ============== å†…éƒ¨ï¼šFLASH åŠå­—å†™å…¥ï¼ˆå¤„ç†è·¨å¸§å¥‡æ•°å­—èŠ‚ï¼‰ ============== */
+
+/**
+ * @brief  åŠå­—å†™å…¥ï¼ˆå¸¦ä¸Šä¸€å¸§é—ç•™å­—èŠ‚ï¼‰
+ * @note   æœ¬å¸§é¦–å­—èŠ‚ä¸ last_byte æ‹¼æˆ 16bit åŠå­—å†™å…¥ï¼Œåç»­æŒ‰æœ¬å¸§ (i-1, i) é…å¯¹
+ */
 static void Int_flash_write_with_last(void)
 {
     for (uint16_t i = 0; i < uart_rec_len; i += 2)
@@ -63,7 +77,7 @@ static void Int_flash_write_with_last(void)
         uint16_t data16;
         if (i == 0)
         {
-            // Æ´½ÓÉÏÒ»´ÎµÄ×Ö½Ú
+            /* ä½å­—èŠ‚=ä¸Šæ¬¡é—ç•™ï¼Œé«˜å­—èŠ‚=æœ¬å¸§ç¬¬ 0 å­—èŠ‚ */
             data16 = last_byte | (uart_rec_buff[i] << 8);
         }
         else
@@ -74,200 +88,179 @@ static void Int_flash_write_with_last(void)
     }
 }
 
+/**
+ * @brief  åŠå­—å†™å…¥ï¼ˆæ— é—ç•™å­—èŠ‚ï¼Œçº¯æœ¬å¸§é…å¯¹ï¼‰
+ * @note   ä»…å¯¹ (i, i+1) é…å¯¹çš„å¯¹æ‰§è¡Œå†™å…¥ï¼Œæœ€åä¸è¶³ 2 å­—èŠ‚çš„å°¾å­—èŠ‚ç”±è°ƒç”¨æ–¹å¦å­˜
+ */
 static void Int_flash_write_no_last(void)
 {
-    // ÕıºÃÄÜ¹»Ğ´Èë => ²»ÔÙÓĞÒÅÁôµÄ×Ö½Ú  0   6
     for (uint16_t i = 0; i < uart_rec_len; i += 2)
     {
-        uint32_t flash_addr = APP_START_ADDR + i + flash_write_offset;
-        uint16_t data16;
-
         if (i + 1 < uart_rec_len)
         {
-            data16 = uart_rec_buff[i] | (uart_rec_buff[i + 1] << 8);
+            uint32_t flash_addr = APP_START_ADDR + i + flash_write_offset;
+            uint16_t data16 = uart_rec_buff[i] | (uart_rec_buff[i + 1] << 8);
             HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, flash_addr, data16);
         }
     }
 }
 
+/**
+ * @brief  åŠå­—å†™å…¥ä¸»è°ƒåº¦ï¼šå¤„ç†è·¨å¸§å¥‡æ•°å­—èŠ‚é…å¯¹å¹¶æ›´æ–°åç§»é‡
+ * @note   çŠ¶æ€æœºï¼ˆæŒ‰ (æœ¬æ¬¡é•¿åº¦ + æ˜¯å¦é—ç•™) çš„å¥‡å¶æ€§åˆ†ç±»ï¼‰ï¼š
+ *           æ— é—ç•™ + å¶  â†’ æ— é—ç•™å†™å…¥ï¼›åç§» += len
+ *           æ— é—ç•™ + å¥‡  â†’ æ— é—ç•™å†™å…¥ï¼›ä¿ç•™å°¾å­—èŠ‚ï¼›åç§» += len-1ï¼›ç½®ä½é—ç•™æ ‡å¿—
+ *           æœ‰é—ç•™ + å¶  â†’ å¸¦é—ç•™å†™å…¥ï¼›åç§» += len+1
+ *           æœ‰é—ç•™ + å¥‡  â†’ å¸¦é—ç•™å†™å…¥ï¼›ä¿ç•™å°¾å­—èŠ‚ï¼›åç§» += len
+ */
 static void Int_flash_write_halfword(void)
 {
-    // ±¾´ÎÖ®ºóÃ»Ê£Óà
     if ((uart_rec_len + last_byte_flag) % 2 == 0)
     {
+        /* æœ¬æ¬¡ä¹‹åæ— å‰©ä½™å­—èŠ‚ */
         if (last_byte_flag)
         {
-            // ÓĞÊ£Óà Êı¾İ³¤¶ÈÊÇÆæÊı 5 => Õâ´ÎĞèÒª×÷ÎªµÚÒ»¸ö×Ö½ÚĞ´Èë  1  5
             Int_flash_write_with_last();
-            // 2.4 ¼ÇÂ¼Æ«ÒÆÁ¿
             flash_write_offset += uart_rec_len + 1;
         }
         else
         {
-            // ÎŞÊ£Óà  Êı¾İ³¤¶ÈÊÇÅ¼Êı => ²»ÔÙÓĞÒÅÁôµÄ×Ö½Ú  0   6
             Int_flash_write_no_last();
-            // 2.4 ¼ÇÂ¼Æ«ÒÆÁ¿
             flash_write_offset += uart_rec_len;
         }
         last_byte_flag = 0;
     }
-    // ±¾´ÎÖ®ºóÓĞÊ£Óà
     else
     {
+        /* æœ¬æ¬¡ä¹‹åå‰©ä½™ 1 å­—èŠ‚ï¼Œç•™åˆ°ä¸‹ä¸€å¸§é…å¯¹ */
         if (last_byte_flag)
         {
-            // ÓĞÊ£Óà Êı¾İ³¤¶ÈÊÇÅ¼Êı
             Int_flash_write_with_last();
-            // ĞŞ¸Ä×îºóÊ£ÏÂµÄ×Ö½Ú
             last_byte = uart_rec_buff[uart_rec_len - 1];
-            // 2.4 ¼ÇÂ¼Æ«ÒÆÁ¿
             flash_write_offset += uart_rec_len;
         }
         else
         {
-            // ÉÏ´ÎÃ»ÓĞÒÅÁô×Ö½Ú  Õâ´Î»áÁôÏÂÒ»¸ö
             Int_flash_write_no_last();
-
             last_byte = uart_rec_buff[uart_rec_len - 1];
-            // 2.4 ¼ÇÂ¼Æ«ÒÆÁ¿
             flash_write_offset += uart_rec_len - 1;
         }
         last_byte_flag = 1;
     }
 }
+
+/* ============================ UART æ¥æ”¶äº‹ä»¶å›è°ƒ ============================ */
+
 /**
- * @brief ´®¿Ú¿ªÆôÖĞ¶Ï½ÓÊÕÖ®ºó  ´¥·¢¿ÕÏĞÖ¡Ê±Ê¹ÓÃµÄ»Øµ÷º¯Êı
- * ×Ü³¤¶È  ĞèÒª½ÓÊÕ3936×Ö½Ú  ´®¿ÚĞ­ÒéÎÈ¶¨ĞÔ²î ·¢ËÍ³¤ÎÄ¼şµÄÊ±ºò ÈİÒ×¶ªÊ§×Ö½Ú
- *  ĞŞ¸Ä²¨ÌØÂÊÄÜ¹»ÌáÉıÎÈ¶¨ĞÔ  => ¸ß²¨ÌØÂÊĞÔÄÜ±È½Ï¸ß
- * ***HAL´®¿Ú´úÂë±È½Ï·±Ëö  Èç¹ûÔÚÖĞ¶Ï»Øµ÷º¯ÊıÖĞµ÷ÓÃ´®¿ÚÊä³ö »á·Ç³£Õ¼ÓÃ×ÊÔ´***
- * @param huart
- * @param Size
+ * @brief  ä¸²å£ IDLE ä¸­æ–­å›è°ƒï¼šå†™å…¥ FLASH + é‡å¯ä¸‹ä¸€æ¬¡æ¥æ”¶
+ * @param  huart è§¦å‘å›è°ƒçš„ UART å¥æŸ„
+ * @param  Size  æœ¬æ¬¡ IDLE å¸§å®é™…æ¥æ”¶å­—èŠ‚æ•°
+ * @note   å¤„ç†æµç¨‹ï¼šè®°å½•æ—¶é—´æˆ³ â†’ è§£é” FLASH â†’ æŒ‰éœ€æ“¦é¡µ â†’ åŠå­—å†™å…¥ â†’ åŠ é” â†’ æ¸…ç©ºç¼“å†² â†’ é‡å¯ DMA
+ * @warning HAL ä¸­æ–­å›è°ƒä¸­è°ƒç”¨ printf ä¼šæ˜¾è‘—å ç”¨èµ„æºï¼Œè°¨æ…ä½¿ç”¨
  */
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
     if (huart->Instance == USART1)
     {
-
-        // ½ÓÊÕµ½Êı¾İ ¼ÇÂ¼µ±Ç°µÄSTM32ÏµÍ³Ê±¼ä  µ¥Î»ms
+        /* è®°å½•æœ¬æ¬¡æ¥æ”¶æ—¶é—´æˆ³ï¼ˆç”¨äºä¸Šå±‚æ£€æµ‹ç©ºé—² 2sï¼‰ */
         last_rec_time = HAL_GetTick();
 
-        // ±£´æÊµ¼Ê½ÓÊÕµÄÊı¾İ³¤¶È
+        /* ç´¯è®¡å·²æ¥æ”¶å­—èŠ‚æ•° */
         uart_rec_len = Size;
         uart_rec_full_len += uart_rec_len;
 
-
-        // µ×²ãµ÷ÓÃfputc => ÖØ¶¨ÏòÎª´®¿ÚÊä³ö  ¿ÉÒÔÊµÏÖÈÕÖ¾Êä³ö´òÓ¡
-        // printf("%d", uart_rec_full_len);
-
-        // ½«½ÓÊÕµÄÊı¾İĞ´Èëµ½flash
-        // 1. ½âËøflash
+        /* è§£é” FLASH â†’ å†™å…¥ â†’ åŠ é”ï¼ˆå†™å…¥æœŸé—´ä¸å¯é‡å…¥ï¼‰ */
         HAL_FLASH_Unlock();
-
-        // 2. ÅĞ¶Ïµ±Ç°Ğ´ÈëµÄµØÖ·ÊÇ·ñÎªĞÂµÄÒ»Ò³ => ĞèÒª²Á³ı
-        // 2.1 ±éÀúĞèÒªĞ´ÈëµÄµØÖ·  ³¤¶ÈÎªµ±Ç°½ÓÊÕµÄÊı¾İ³¤¶È  Èç¹ûÈ«²¿ÄÚÈİ¶¼ÊÇ0xff ÔòËµÃ÷ÒÑ¾­²Á³ı¹ıÁË
-        // ²Á³ıÒ»Ò³ĞèÒªµÄÊ±ºò 20-30ms
-        Int_flash_erase();
-
-        // 2.3 Ê¹ÓÃ16Î»Ğ´Èë => ±È½ÏÌù½üÊµ¼ÊÇé¿ö
-        // flashĞ´ÈëÒ»´Î16Î»  40us*256 = 10ms
-        Int_flash_write_halfword();
-
-        // 3. ÖØĞÂ¼ÓËø
+        Int_flash_erase();            /* æŒ‰éœ€æ“¦é™¤ 1 é¡µ */
+        Int_flash_write_halfword();   /* åŠå­—å†™å…¥ï¼ˆå¤„ç†è·¨å¸§å¥‡æ•°ï¼‰ */
         HAL_FLASH_Lock();
 
-        // Ê¹ÓÃÍêÊı¾İÖ®ºó  Çå¿Õ ×¼±¸ÏÂÒ»´ÎµÄ½ÓÊÕ
+        /* æ¸…ç©ºç¼“å†² + æ¸… IDLE/OVERRUN æ®‹ç•™æ ‡å¿— + é‡å¯ä¸‹ä¸€å¸§æ¥æ”¶ */
         memset(uart_rec_buff, 0, BOOTLOADER_UART_REC_BUFF_LEN);
-        // Çå¿Õµô³õÊ¼»¯´®¿ÚÊ¹ÓÃÖ®Ç°µÄËùÓĞÎÊÌâ
         __HAL_UART_CLEAR_OREFLAG(&huart1);
         __HAL_UART_CLEAR_IDLEFLAG(&huart1);
         HAL_UARTEx_ReceiveToIdle_IT(&huart1, uart_rec_buff, BOOTLOADER_UART_REC_BUFF_LEN);
     }
 }
 
+/* ============================== æ¥æ”¶å¯åŠ¨æ¥å£ ============================== */
+
 /**
- * @brief ´®¿Ú½ÓÊÕ => ×¼±¸½ÓÊÕA³ÌĞò
- *
+ * @brief  å¯åŠ¨ä¸²å£æ¥æ”¶ APP æ•°æ®
+ * @note   æ¸…æ®‹ç•™æ ‡å¿—åå¼€å¯ IDLE ä¸­æ–­æ¥æ”¶ï¼Œæ¯æ¬¡ IDLE è§¦å‘ HAL_UARTEx_RxEventCallback
  */
 void Int_bootloader_receive_app(void)
 {
-    // Çå¿Õµô³õÊ¼»¯´®¿ÚÊ¹ÓÃÖ®Ç°µÄËùÓĞÎÊÌâ
     __HAL_UART_CLEAR_OREFLAG(&huart1);
     __HAL_UART_CLEAR_IDLEFLAG(&huart1);
-    // ´øÓĞÖĞ¶ÏµÄ´®¿Ú½ÓÊÕº¯Êı
-    // ÉÙÒ»¸ö²ÎÊı => ³¬Ê±Ê±¼ä  ÒòÎªIT´øÖĞ¶ÏµÄº¯Êı·½·¨ÊÇÒì²½Ö´ĞĞµÄ
     HAL_UARTEx_ReceiveToIdle_IT(&huart1, uart_rec_buff, BOOTLOADER_UART_REC_BUFF_LEN);
 }
 
+/* ============================== è·³è½¬è‡³ APP ============================== */
+
 /**
- * @brief Ìø×ªµ½A³ÌĞò
- * uint8_t: 0:³É¹¦ 1:Ê§°Ü
+ * @brief  æ ¡éªŒ APP åŒºå‘é‡è¡¨å¹¶è·³è½¬æ‰§è¡Œ
+ * @note   æµç¨‹ï¼šæ ˆé¡¶æŒ‡é’ˆåˆæ³•æ€§ â†’ å¤ä½å‘é‡åˆæ³•æ€§ â†’ å…³é—­å…¨å±€ä¸­æ–­ â†’ HAL ååˆå§‹åŒ– â†’
+ *         è®¾ç½® MSP â†’ é‡å®šå‘ VTOR â†’ å‡½æ•°æŒ‡é’ˆè·³è½¬
+ * @retval 0 è·³è½¬æˆåŠŸï¼ˆä¸åº”è¿”å›ï¼‰
+ * @retval 1 æ ¡éªŒå¤±è´¥
  */
 uint8_t Int_bootloader_jump_to_app(void)
 {
-
     typedef void (*pFunc)(void);
-    // 1. Ğ£Ñé
-    // Õ»¶¥µØÖ·µÄÖµ
-    uint32_t app_stack_ptr = *(volatile uint32_t *)(APP_START_ADDR);
-    uint32_t app_reset_handle = *(volatile uint32_t *)(APP_START_ADDR + 4);
 
-    // 1.1 Ğ£ÑéÕ»¶¥µØÖ·
+    /* 1. è¯»å–å¹¶æ ¡éªŒ APP åŒºå‘é‡è¡¨ */
+    uint32_t app_stack_ptr     = *(volatile uint32_t *)APP_START_ADDR;        /* å‘é‡è¡¨ç¬¬ 0 é¡¹ï¼šåˆå§‹ MSP */
+    uint32_t app_reset_handle  = *(volatile uint32_t *)(APP_START_ADDR + 4); /* å‘é‡è¡¨ç¬¬ 1 é¡¹ï¼šå¤ä½ä¸­æ–­å…¥å£ */
+
+    /* 1.1 æ ¡éªŒæ ˆé¡¶åœ°å€é«˜ä½æ˜¯å¦è½åœ¨ RAM åŒºï¼ˆä¿ç•™ 16KB ~ 64KB é…ç½®å…¼å®¹æ€§ï¼‰ */
     if ((app_stack_ptr & 0xFFFF0000) != STACK_ADDR)
     {
         printf("stack addr error\n");
         return 1;
     }
 
-    // 1.2 Ğ£Ñé¸´Î»ÖĞ¶ÏµØÖ·
+    /* 1.2 æ ¡éªŒå¤ä½å‘é‡æ˜¯å¦è½åœ¨ APP åŒºèŒƒå›´å†… */
     if (app_reset_handle < APP_START_ADDR || app_reset_handle > APP_END_ADDR)
     {
         printf("reset handle error\n");
         return 1;
     }
 
-    // 2. ×¢Ïúboot loader³ÌĞò
-    // 2.1 ¹Ø±ÕÖĞ¶Ï
-    __disable_irq();
+    /* 2. æ³¨é”€ Bootloader è¿è¡Œæ—¶çŠ¶æ€ */
+    __disable_irq();                /* å…³é—­å…¨å±€ä¸­æ–­ */
+    HAL_DeInit();                   /* æ³¨é”€ HALï¼ˆæ¢å¤å¤–è®¾é»˜è®¤çŠ¶æ€ï¼‰ */
 
-    // ×¢Ïúhal¿âÉèÖÃ
-    HAL_DeInit();
+    /* 3. åˆ‡æ¢åˆ° APP è¿è¡Œä¸Šä¸‹æ–‡ */
+    __set_MSP(app_stack_ptr);       /* è®¾ç½®ä¸»æ ˆæŒ‡é’ˆ */
+    SCB->VTOR = APP_START_ADDR;     /* é‡å®šå‘ä¸­æ–­å‘é‡è¡¨ */
 
-    // 2.2 ÉèÖÃ¶ÑÕ»Ö¸Õë
-    __set_MSP(app_stack_ptr);
-
-    // 2.3 ÖØ¶¨ÏòÖĞ¶ÏÏòÁ¿±í
-    SCB->VTOR = APP_START_ADDR;
-
-    // 2.4 Ìø×ªµ½A³ÌĞò¸´Î»ÖĞ¶Ï
+    /* 4. è·³è½¬ï¼šè·³å‡ºå»åæœ¬å‡½æ•°åç»­ä»£ç ä¸ä¼šè¢«æ‰§è¡Œ */
     pFunc jump_to_app = (pFunc)app_reset_handle;
-    // Ìø×ª´úÂëÖ®ºóµÄÄÚÈİÊÇÖ´ĞĞ²»µ½µÄ
     jump_to_app();
 
     return 0;
 }
 
+/* ============================ å¤–éƒ¨ï¼šæ“¦é™¤ Flash ============================ */
+
 /**
- * @brief Íâ²¿¿Éµ÷ÓÃ ÌáÇ°²Á³ıflash¿Õ¼ä
- *
- * @param page_addr
- * @param pages
+ * @brief  æŒ‰é¡µæ“¦é™¤æŒ‡å®š FLASH åŒºåŸŸï¼ˆå¤–éƒ¨è°ƒç”¨ï¼‰
+ * @param  page_addr èµ·å§‹åœ°å€ï¼ˆéœ€ 1KB å¯¹é½ï¼‰
+ * @param  pages     æ“¦é™¤é¡µæ•°
+ * @note   å†…éƒ¨å°è£… Unlock/Erase/Lockï¼Œè°ƒç”¨æ–¹æ— éœ€å…³å¿ƒ FLASH è§£é”çŠ¶æ€
  */
 void Int_bootloader_erase_flash(uint32_t page_addr, uint16_t pages)
 {
-    // ½âËøflash
     HAL_FLASH_Unlock();
+
     FLASH_EraseInitTypeDef erase_init;
-    // ²Á³ıµ¥¶ÀÒ³
-    erase_init.TypeErase = FLASH_TYPEERASE_PAGES;
-    // ²Á³ıµÚ1¸öbankµÄÒ³
-    erase_init.Banks = FLASH_BANK_1;
-    // ²Á³ıÒ³µÄÆğÊ¼µØÖ·
+    erase_init.TypeErase   = FLASH_TYPEERASE_PAGES;
+    erase_init.Banks       = FLASH_BANK_1;
     erase_init.PageAddress = page_addr;
-    // ²Á³ı¼¸Ò³
-    erase_init.NbPages = pages;
+    erase_init.NbPages     = pages;
     uint32_t page_error = 0;
-    // flash²Á³ı±È½ÏºÄ·ÑĞÔÄÜ
     HAL_FLASHEx_Erase(&erase_init, &page_error);
-    // ¼ÓËøflash
+
     HAL_FLASH_Lock();
 }

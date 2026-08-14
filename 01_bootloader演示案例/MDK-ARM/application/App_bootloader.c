@@ -1,33 +1,30 @@
 #include "App_bootloader.h"
 
-uint8_t app_rec_start_buff[64] = {0};
+/* ============================== å…¨å±€å˜é‡ ============================== */
+
+/** "start:len" å¯åŠ¨å‘½ä»¤æ¥æ”¶ç¼“å†²åŒº */
+uint8_t  app_rec_start_buff[64] = {0};
+/** "start:len" å‘½ä»¤å®é™…æ¥æ”¶é•¿åº¦ */
 uint16_t app_rec_start_len = 0;
 
-// ¼ÇÂ¼½ÓÊÕ³ÌĞòµÄ×Ü³¤¶È
+/** APP ç¨‹åºæ€»å­—èŠ‚æ•°ï¼ˆä» "start:len" å‘½ä»¤è§£æå¾—åˆ°ï¼‰ */
 uint32_t app_rec_total_len = 0;
 
-// ·¢ËÍÍê³ÉµÄ±êÇ©£¨°´¼ü½áÊø½ÓÊÕ¹¦ÄÜÒÑ×¢ÊÍ£¬Ôİ²»Ê¹ÓÃ£©
+/* æŒ‰é”®ç»“æŸæ¥æ”¶åŠŸèƒ½å·²æ³¨é‡Šï¼ˆé¿å… KEY1 è¯¯è§¦å‘ï¼‰ */
 // uint8_t flag = 0;
-// ¼ÇÂ¼ÉÏ´Î½ÓÊÕµÄÊ±¼ä
+
+/** æœ€è¿‘ä¸€æ¬¡æ¥æ”¶æ—¶é—´æˆ³ï¼ˆmsï¼‰ï¼Œåœ¨ Int_bootloader.c çš„ IDLE å›è°ƒä¸­æ›´æ–° */
 extern uint32_t last_rec_time;
-// ¼ÇÂ¼½ÓÊÕÊµ¼ÊÊı¾İµÄ³¤¶È
+/** ç´¯è®¡å·²æ¥æ”¶å­—èŠ‚æ•°ï¼ˆåœ¨ Int_bootloader.c ä¸­ç´¯åŠ ï¼‰ */
 extern uint16_t uart_rec_full_len;
 
-// ¼ÇÂ¼µ±Ç°Ó¦ÓÃ²ãµÄ×´Ì¬
+/** Bootloader å½“å‰çŠ¶æ€ï¼ˆç”± App_bootloader_work è°ƒåº¦ï¼‰ */
 Bootloader_status boot_status = BOOTLOADER_STATUS_INIT;
 
-// °´¼ü½áÊø½ÓÊÕ¹¦ÄÜÒÑ×¢ÊÍ£¬ÅÅ³ı KEY1 Îó´¥·¢¸ÉÈÅ
-// void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
-// {
-//     if (GPIO_Pin == KEY1_Pin)
-//     {
-//         flag = 1;
-//     }
-// }
+/* ========================== åˆå§‹åŒ–ï¼šæ‰“å°å¯åŠ¨æ—¥å¿— ========================== */
 
 /**
- * @brief ³õÊ¼»¯bootloader => ´òÓ¡ÈÕÖ¾Æô¶¯
- *
+ * @brief  Bootloader åˆå§‹åŒ–ï¼šæ‰“å°å¯åŠ¨æ—¥å¿—ï¼Œè¿›å…¥ INIT çŠ¶æ€ç­‰å¾…ç”¨æˆ·å‘½ä»¤
  */
 void App_bootloader_init(void)
 {
@@ -37,28 +34,29 @@ void App_bootloader_init(void)
     boot_status = BOOTLOADER_STATUS_INIT;
 }
 
+/* ============== çŠ¶æ€ INITï¼šè§£æ "start:len" å¯åŠ¨å‘½ä»¤ ============== */
+
 /**
- * @brief µÈ´ıÓÃ»§´«ÊäÈ·ÈÏ
- * Èç¹û·¢ËÍµÄÖ¸Áî²»¶Ô  ²»ĞèÒªÖØÆô³ÌĞò  ÖØĞÂ·¢ËÍstart:lenÆô¶¯ÃüÁî¼´¿É
- *
+ * @brief  é˜»å¡ç­‰å¾…å¹¶è§£æ "start:len" å‘½ä»¤
+ * @note   é˜»å¡æ¥æ”¶æœ€å¤š 64 å­—èŠ‚ï¼Œå‘½ä»¤æ ¼å¼ï¼š"start:<æ€»å­—èŠ‚æ•°>\r\n"
+ *         è§£ææˆåŠŸ â†’ è¿›å…¥ RUN çŠ¶æ€ï¼›è§£æå¤±è´¥ â†’ æ‰“å°é”™è¯¯å¹¶ä¿æŒ INITï¼ˆå¯é‡å‘ï¼Œæ— éœ€é‡å¯ï¼‰
  */
 void App_bootloader_run(void)
 {
-    // Ê¹ÓÃ·ÇÖĞ¶Ï·½Ê½½ÓÊÕ => Çø·Ö½ÓÊÕ³ÌĞò
-    // ¹ÒÆğµÈ´ı½ÓÊÕ  Ò»Ö±µÈ´ı½ÓÊÕµ½buffÂú »òÕß ÊÕµ½idle¿ÕÏĞÖ¡
+    /* é˜»å¡æ¥æ”¶è‡³ç¼“å†²åŒºæ»¡æˆ–æ£€æµ‹åˆ° IDLE ç©ºé—²å¸§ï¼ˆè¶…æ—¶ 0xffffff â‰ˆ æ— é™ç­‰å¾…ï¼‰ */
     HAL_UARTEx_ReceiveToIdle(&huart1, app_rec_start_buff, 64, &app_rec_start_len, 0xffffff);
+
     if (app_rec_start_len > 0)
     {
-        // ÅĞ¶ÏÊı¾İÖĞÊÇ·ñ°üº¬start:len
+        /* æŸ¥æ‰¾ "start:" å‰ç¼€ */
         char *start_str = strstr((char *)app_rec_start_buff, "start:");
         if (start_str != NULL)
         {
-            // ±£´ælenµÄÖµ
-            app_rec_total_len = atoi((char *)start_str + 6);
+            /* atoi è§£æå†’å·å 6 ä¸ªå­—ç¬¦åç§»å¤„çš„æ•°å­—å­—ç¬¦ä¸² */
+            app_rec_total_len = atoi(start_str + 6);
             if (app_rec_total_len > 0)
             {
                 printf("app len: %d\r\n", app_rec_total_len);
-                // ĞŞ¸Ä×´Ì¬µ½ÏÂÒ»¸ö½×¶Î
                 boot_status = BOOTLOADER_STATUS_RUN;
             }
             else
@@ -73,100 +71,114 @@ void App_bootloader_run(void)
     }
 }
 
+/* ============ çŠ¶æ€ REC_DATAï¼šç©ºé—² 2s ååˆ¤å®šæ¥æ”¶å®Œæˆ ============ */
+
 /**
- * @brief ½ÓÊÕÊı¾İ
- *
+ * @brief  ç›‘å¬æ¥æ”¶å®Œæˆï¼šè·ä¸Šæ¬¡æ”¶åˆ°æ•°æ® > 2s å³åˆ¤å®šä¼ è¾“å®Œæˆ
+ * @note   åˆ‡æ¢åˆ° CHECK_DATA çŠ¶æ€
+ * @note   ï¼ˆåŸç¡¬ä»¶æŒ‰é”®æ–¹å¼å·²æ³¨é‡Šï¼‰
  */
 void App_bootloader_rec_data(void)
 {
-    // ½ÓÊÕÍê³ÉÖ®ºó ĞŞ¸Ä×´Ì¬Îªcheck_data
-    //(1) Èí¼ş·½Ê½ ´Ó½ÓÊÕµ½Ò»´Î³ÌĞò¿ªÊ¼Ëã   ´Óidle¿ÕÏĞÖ¡¿ªÊ¼ËãµÈ´ı2s
+    /* è½¯ä»¶æ–¹å¼ï¼šä»æœ€è¿‘ä¸€æ¬¡æ•°æ®æ¥æ”¶å¼€å§‹è®¡æ—¶ï¼Œ> 2s æ— æ–°æ•°æ®åˆ™è§†ä¸ºå®Œæˆ */
     if (last_rec_time != 0 && (HAL_GetTick() - last_rec_time > 2000))
     {
-        // ÒÑ¾­2sÖĞÃ»ÓĞ½ÓÊÕµ½Êı¾İÁË
         boot_status = BOOTLOADER_STATUS_CHECK_DATA;
     }
-    // (2) Ó²¼ş·½Ê½£¨°´¼ü½áÊø½ÓÊÕ¹¦ÄÜÒÑ×¢ÊÍ£©
+
+    /* ï¼ˆ2ï¼‰ç¡¬ä»¶æ–¹å¼ï¼šæŒ‰é”®ç»“æŸï¼ˆå·²æ³¨é‡Šï¼‰ */
     // if (flag)
     // {
     //     boot_status = BOOTLOADER_STATUS_CHECK_DATA;
     // }
 }
 
+/* ============ çŠ¶æ€ CHECK_DATAï¼šæ ¡éªŒæ¥æ”¶å­—èŠ‚æ•° ============ */
+
 /**
- * @brief ÒÑ¾­´«ÊäÍê³É Ğ£ÑéÊı¾İ
- *  uint8_t: 0 Ğ£ÑéÍ¨¹ı 1 Ğ£ÑéÊ§°Ü
+ * @brief  æ ¡éªŒç´¯è®¡æ¥æ”¶å­—èŠ‚æ•°ä¸ start:len æœŸæœ›å€¼æ˜¯å¦ä¸€è‡´
+ * @retval 0 é•¿åº¦ä¸€è‡´ï¼Œè¿›å…¥ JUMP_APP
+ * @retval 1 é•¿åº¦ä¸ä¸€è‡´ï¼Œè°ƒç”¨æ–¹åº”è§¦å‘ NVIC_SystemReset
  */
 uint8_t App_bootloader_check_data(void)
 {
     if (uart_rec_full_len == app_rec_total_len)
     {
-        // ËµÃ÷³¤¶ÈÒ»ÖÂ Ã»ÎÊÌâ
         printf("app rec ok\r\n");
         boot_status = BOOTLOADER_STATUS_JUMP_APP;
         return 0;
     }
     else
     {
-        // Õï¶Ï£º´òÓ¡ÆÚÍûÖµÓëÊµÊÕÖµ£¬¶¨Î»ÊÇ·ñ¶ª×Ö½Ú
+        /* è¯Šæ–­è¾“å‡ºï¼šæœŸæœ› vs å®æ”¶ï¼Œä¾¿äºå®šä½æ˜¯å¦ä¸¢å­—èŠ‚ */
         printf("app rec error. expected=%d actual=%d\r\n", app_rec_total_len, uart_rec_full_len);
     }
     return 1;
 }
 
+/* ================== çŠ¶æ€ JUMP_APPï¼šæ‰§è¡Œè·³è½¬ ================== */
+
 /**
- * @brief Ìø×ª³ÌĞò
- *
+ * @brief  æ‰§è¡Œè·³è½¬ï¼ˆå°è£… Int_bootloader_jump_to_appï¼‰
+ * @retval 0 è·³è½¬æˆåŠŸï¼ˆä¸åº”è¿”å›ï¼‰
+ * @retval 1 æ ¡éªŒå¤±è´¥ï¼Œè°ƒç”¨æ–¹åº”è§¦å‘ NVIC_SystemReset
  */
 uint8_t App_bootloader_jump_app(void)
 {
     printf("jump to app\r\n");
-    uint8_t ret = Int_bootloader_jump_to_app();
-    return ret;
+    return Int_bootloader_jump_to_app();
 }
 
+/* ======================== ä¸»è°ƒåº¦å™¨ï¼ˆçŠ¶æ€æœºï¼‰ ======================== */
+
 /**
- * @brief ÔÚmain·½·¨µÄwhileÑ­»·ÖĞµ÷ÓÃ
- *
+ * @brief  Bootloader ä¸»è°ƒåº¦å™¨ï¼šåŸºäº boot_status åˆ‡æ¢å¤„ç†å‡½æ•°
+ * @note   åœ¨ main çš„ while(1) ä¸­å¾ªç¯è°ƒç”¨
+ * @note   çŠ¶æ€æµè½¬ï¼š
+ *           INIT       â†’ ç­‰å¾… start:len
+ *           RUN        â†’ æ“¦ FLASH å‡†å¤‡ + å¯åŠ¨æ¥æ”¶ â†’ REC_DATA
+ *           REC_DATA   â†’ ç©ºé—² 2s åˆ¤å®šå®Œæˆ â†’ CHECK_DATA
+ *           CHECK_DATA â†’ ä¸€è‡´åˆ™è·³è½¬ï¼›ä¸ä¸€è‡´åˆ™ NVIC_SystemReset
+ *           JUMP_APP   â†’ æˆåŠŸè·³è½¬ï¼ˆä¸è¿”å›ï¼‰ï¼›å¤±è´¥åˆ™ NVIC_SystemReset
  */
 void App_bootloader_work(void)
 {
     switch (boot_status)
     {
     case BOOTLOADER_STATUS_INIT:
-        // µÈ´ıÓÃ»§´«ÊäÈ·ÈÏ
         App_bootloader_run();
         break;
+
     case BOOTLOADER_STATUS_RUN:
-        // ½ÓÊÕÊı¾İµÄ×¼±¸¹¤×÷
-        // È·ÈÏÒªĞ´Èëflash => ÌáÇ°²Á³ıflashÒ³  Ö±½ÓÏÈ²Á³ı10Ò³20k
+        /* æå‰æ“¦é™¤ 10 é¡µï¼ˆ20KBï¼‰ä½œä¸ºåˆå§‹å¯å†™åŒºåŸŸ */
         Int_bootloader_erase_flash(APP_START_ADDR, 10);
         printf("flash erase ok\n");
         printf("ready to receive app\n");
+        // flag = 0;   /* æŒ‰é”®åŠŸèƒ½å·²æ³¨é‡Š */
         boot_status = BOOTLOADER_STATUS_REC_DATA;
-        // flag = 0;   // °´¼ü¹¦ÄÜÒÑ×¢ÊÍ
         Int_bootloader_receive_app();
         break;
+
     case BOOTLOADER_STATUS_REC_DATA:
-        // µÈ´ı½ÓÊÕÍê³É
         App_bootloader_rec_data();
         break;
+
     case BOOTLOADER_STATUS_CHECK_DATA:
-        // ¼ì²éÊı¾İÇé¿ö
         if (App_bootloader_check_data())
         {
-            printf("app rec error,system reset\n");
+            printf("app rec error, system reset\n");
             NVIC_SystemReset();
         }
         break;
+
     case BOOTLOADER_STATUS_JUMP_APP:
         if (App_bootloader_jump_app())
         {
-            // Ìø×ªÊ§°Ü  ÖØĞÂÆô¶¯bootloader
-            printf("jump app error,system reset\n");
+            printf("jump app error, system reset\n");
             NVIC_SystemReset();
         }
         break;
+
     default:
         break;
     }

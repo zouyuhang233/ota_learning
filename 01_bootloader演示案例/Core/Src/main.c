@@ -18,12 +18,14 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "spi.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "App_bootloader.h"
+#include "w25q16.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -89,13 +91,18 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART1_UART_Init();
+  MX_SPI3_Init();
   /* USER CODE BEGIN 2 */
   // uint8_t receive_buff[REC_BUFF_LEN] = {0};
   // uint16_t receive_len = 0;
   // Int_bootloader_init();
 
-  // ����Ӧ�ò��߼�
+  // 初始化应用层逻辑
   App_bootloader_init();
+
+  // W25Q16 SPI Flash 自检：读 ID + 扇区擦除 + 写/读回比对
+  W25Q16_Init();
+  W25Q16_Test();
 
   /* USER CODE END 2 */
 
@@ -103,19 +110,19 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    // 1: ���ڱ�� ���  2: ���ջ�����  3: ��������С 4: ��ʱʱ��
-    // ������Ҫ����ȴ� => 1. ���յĻ���������  2. ���յ�ʱ�䳬ʱ
+    // 1: 是否接收到数据  2: 接收缓冲区大小  3: 缓冲区已满  4: 超时时间
+    // 接收数据需要等待 => 1. 接收的缓冲区已满  2. 接收的时间超时
     // HAL_UART_Receive(&huart1,receive_buff,REC_BUFF_LEN,0xffffff);
 
-    // ���⺯��  =>  �˳�����ȴ� => idle����֡ģʽ => ������дһ����ֵַ�洢�������ݵĳ���
-    // 1: ���ڱ�� ���  2: ���ջ�����  3: ��������С 4:ʵ�ʽ��յ����ݵĳ���(��ֵַ) 5: ��ʱʱ��
-    // ��������С����  ����ɵ��ν������ݶ�ʧ   =>  ����߿��ǵ��η��͵�����  �������ܹ������µĲ���
-    // ҵ�ڳ��õ����� ���ν��ջ�����256�ֽ�
+    // 阻塞函数 => 退出等待 => idle空闲帧模式 => 返回实际接收的数据长度
+    // 1: 是否接收到数据  2: 接收缓冲区大小  3: 缓冲区已满  4: 实际接收的数据长度(地址值)  5: 超时时间
+    // 接收缓冲区太小的话 容易导致单次接收数据丢失 => 可以增大单次发送的数据量 保证能够接收到完整的数据
+    // 业务常用的方式 单次接收缓冲设为256字节
     // HAL_UARTEx_ReceiveToIdle(&huart1, receive_buff, REC_BUFF_LEN, &receive_len, 0xffffff);
 
     // if (receive_len > 0)
     // {
-    //   // 1: ���ڱ�� ���  2: ����  3: ���ݳ���
+    //   // 1: 是否接收到数据  2: 发送  3: 数据长度
     //   HAL_UART_Transmit(&huart1, receive_buff, strlen((char *)receive_buff), 1000);
     //   memset(receive_buff, 0, REC_BUFF_LEN);
     //   receive_len = 0;
